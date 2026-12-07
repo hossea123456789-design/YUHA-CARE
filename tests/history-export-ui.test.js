@@ -3,6 +3,13 @@ const fs=require("node:fs");
 const vm=require("node:vm");
 const assert=require("node:assert/strict");
 const script=fs.readFileSync("history-export.js","utf8");
+const FIXED_TEST_NOW="2026-11-21T10:30:00.000Z";
+// Freeze fixtures, not production: ALL-history tests must not start failing
+// merely because CI runs in a later calendar month.
+class FixedTestDate extends Date{
+ constructor(...args){super(...(args.length?args:[FIXED_TEST_NOW]));}
+ static now(){return Date.parse(FIXED_TEST_NOW);}
+}
 
 {
  const mental=fs.readFileSync("mental.js","utf8");
@@ -98,7 +105,7 @@ function fixture(){
   window:{},document:doc,Blob,
   URL:{createObjectURL(blob){file=blob;return "blob:fake"},revokeObjectURL(){}},
   setTimeout(){return 1},clearTimeout(){},
-  Date
+  Date:FixedTestDate
  };
  a.click=()=>downloads.push({name:a.download,file});
  vm.runInNewContext(script,sandbox,{filename:"history-export.js"});
@@ -194,7 +201,7 @@ function fixture(){
  assert.equal(f.dateStart.disabled,false);
  const six=f.presets.find(b=>b.dataset.preset==="last6");
  six.click();
- const today=new Date();
+ const today=new FixedTestDate();
  const todayKey=[today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-");
  const expected=f.api.presetDates("last6",todayKey);
  assert.equal(f.dateStart.value,expected.startDate);
@@ -224,7 +231,7 @@ function fixture(){
  });
  f.all.checked=false;f.range.checked=true;f.range.handlers.change();
  f.presets.find(p=>p.dataset.preset==="thisYear").click();
- const now=new Date();
+ const now=new FixedTestDate();
  assert.equal(f.dateStart.value,now.getFullYear()+"-01-01");
  assert.equal(f.dateEnd.value,[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-"));
  // Invalid or reversed dates must not contact the server.
