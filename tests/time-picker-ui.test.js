@@ -57,25 +57,25 @@ const picker=win.YuhaTimePicker;
 assert(picker);
 const simple=v=>JSON.parse(JSON.stringify(v));
 assert.deepEqual(simple(picker.parseClock("2026-11-21T00:00",true)),
- {date:"2026-11-21",period:"am",hour:12,minute:0});
+ {date:"2026-11-21",period:"am",hour:0,minute:0});
 assert.deepEqual(simple(picker.parseClock("2026-11-21T12:30",true)),
  {date:"2026-11-21",period:"pm",hour:12,minute:30});
 assert.deepEqual(simple(picker.parseClock("23:59",false)),
- {date:"",period:"pm",hour:11,minute:59});
-assert.equal(picker.composeClock("2026-11-21","am",12,0,true),"2026-11-21T00:00");
+ {date:"",period:"pm",hour:23,minute:59});
+assert.equal(picker.composeClock("2026-11-21","am",0,0,true),"2026-11-21T00:00");
 assert.equal(picker.composeClock("2026-11-21","pm",12,0,true),"2026-11-21T12:00");
-assert.equal(picker.composeClock("2026-11-21","pm",9,37,true),"2026-11-21T21:37");
-assert.equal(picker.composeClock("","pm",9,37,false),"21:37");
+assert.equal(picker.composeClock("2026-11-21","pm",21,37,true),"2026-11-21T21:37");
+assert.equal(picker.composeClock("","pm",21,37,false),"21:37");
 assert.equal(picker.composeClock("","am",9,37,true),"","invalid date must not fabricate a date");
 assert.equal(picker.parseClock("12:99",false),null,"invalid minutes rejected");
 assert.equal(picker.getMinuteStep(),5,"default shared step is 5 minutes until DB read");
 assert.deepEqual(simple(picker.minuteStepOptions),[1,2,3,5,10,15,20,30]);
 assert.equal(picker.setMinuteStep(7),false);
 assert.equal(picker.setMinuteStep(5),true);
-assert.deepEqual(simple(picker.interpretHour("23","am")),{hour:11,period:"pm",converted:true});
-assert.deepEqual(simple(picker.interpretHour("00","pm")),{hour:12,period:"am",converted:true});
+assert.deepEqual(simple(picker.interpretHour("23","am")),{hour:23,period:"pm",converted:true});
+assert.deepEqual(simple(picker.interpretHour("00","pm")),{hour:0,period:"am",converted:true});
 assert.equal(picker.interpretHour("24","am"),null);
-console.log("PASS time: 12 AM midnight, 12 PM noon, 24h roundtrip and validation");
+console.log("PASS time: visible 00–23 hours, midnight/noon and 24-hour roundtrip");
 function field(type,name,value,required=true){
  const el=new Element("input",doc);el.type=type;el.name=name;el.value=value;el.required=required;
  return el;
@@ -104,23 +104,24 @@ function tap(button){button.dispatchEvent(new FakeEvent("click"));}
  assert.equal(ui.buttons.am.button.getAttribute("aria-pressed"),"true");
  assert.equal(ui.buttons.pm.button.getAttribute("aria-pressed"),"false");
  assert(ui.buttons.am.status.textContent.includes("✓ 선택됨"));
- assert(ui.status.textContent.includes("오전 09:25"));
+ assert(ui.status.textContent.includes("09:25 (오전)"));
  assert(ui.buttons.am.button.dataset.yuhaEditable==="true",
   "AM/PM tap is an active unsaved draft; cloud refresh must not reset it");
  tap(ui.buttons.pm.button);
  assert.equal(dose.value,"2026-11-21T21:25");
  assert.equal(ui.buttons.pm.button.getAttribute("aria-pressed"),"true");
  assert(ui.buttons.pm.status.textContent.includes("✓ 선택됨"));
- assert(ui.status.textContent.includes("오후 09:25"));
+ assert.equal(ui.hour.value,"21","PM shortcut displays 21, never 09");
+ assert(ui.status.textContent.includes("21:25 (오후)"));
  ui.hour.value="12";ui.minute.value="05";
  ui.hour.dispatchEvent(new FakeEvent("change"));
  assert.equal(dose.value,"2026-11-21T12:05","12 PM is 12:xx not 00:xx");
  tap(ui.buttons.am.button);
  assert.equal(dose.value,"2026-11-21T00:05","12 AM is 00:xx");
  tap(hourButtons[2]);
- assert.equal(dose.value,"2026-11-21T01:05","hour + wraps 12 to 1");
+ assert.equal(dose.value,"2026-11-21T01:05","hour + increments 00 to 01");
  tap(hourButtons[0]);
- assert.equal(dose.value,"2026-11-21T00:05","hour - wraps 1 to 12");
+ assert.equal(dose.value,"2026-11-21T00:05","hour - decrements 01 to 00");
  ui.minute.value="55";ui.minute.dispatchEvent(new FakeEvent("change"));
  tap(minuteButtons[2]);
  assert.equal(dose.value,"2026-11-21T00:00","default minute +5 wraps 55 to 00");
@@ -140,8 +141,8 @@ function tap(button){button.dispatchEvent(new FakeEvent("click"));}
  dose.value="2026-11-21T23:43";
  assert.equal(picker.sync(dose),true);
  assert.equal(ui.buttons.pm.button.getAttribute("aria-pressed"),"true");
- assert.equal(ui.hour.value,"11");assert.equal(ui.minute.value,"43");
- assert(ui.status.textContent.includes("오후 11:43"),"now button changes displayed time");
+ assert.equal(ui.hour.value,"23");assert.equal(ui.minute.value,"43");
+ assert(ui.status.textContent.includes("23:43 (오후)"),"now button displays 24-hour source time");
  console.log("PASS time: selected state, aria-pressed, text checkmark, preview and dose-now sync");
 })();
 (function testTapReplacementAndTwentyFourHourEntry(){
@@ -159,9 +160,9 @@ function tap(button){button.dispatchEvent(new FakeEvent("click"));}
  assert.equal(c.minute.selectionEnd,2,"tapping proposed minute selects all");
  c.hour.value="23";c.hour.dispatchEvent(new FakeEvent("input"));
  assert.equal(entry.value,"2026-11-21T23:15");
- assert.equal(c.hour.value,"11");
+ assert.equal(c.hour.value,"23","typing 23 must stay 23");
  assert.equal(c.buttons.pm.button.getAttribute("aria-pressed"),"true");
- assert(c.status.textContent.includes("오후 11:15"));
+ assert(c.status.textContent.includes("23:15 (오후)"));
  c.hour.value="00";c.hour.dispatchEvent(new FakeEvent("input"));
  assert.equal(entry.value,"2026-11-21T00:15");
  assert.equal(c.buttons.am.button.getAttribute("aria-pressed"),"true");
@@ -170,7 +171,7 @@ function tap(button){button.dispatchEvent(new FakeEvent("click"));}
  c.hour.value="24";c.hour.dispatchEvent(new FakeEvent("input"));
  assert.equal(entry.value,"","hour 24 is not a valid entry");
  c.hour.value="11";c.hour.dispatchEvent(new FakeEvent("input"));
- assert.equal(entry.value,"2026-11-21T23:15","1–12 typed hours preserve period");
+ assert.equal(entry.value,"2026-11-21T11:15","typing 11 means 11 AM in 24-hour mode");
  entry.value="2026-11-21T11:15";picker.sync(entry);
  tap(c.hour.parentElement.children[2]);
  assert.equal(entry.value,"2026-11-21T12:15","11 AM plus one hour is 12 PM");
@@ -216,7 +217,8 @@ function tap(button){button.dispatchEvent(new FakeEvent("click"));}
  const temp=field("datetime-local","at","2026-11-21T18:45");
  picker.enhance(temp);
  const ui=temp._yuhaTimeControls;
- assert(ui.status.textContent.includes("오후 06:45"));
+ assert.equal(ui.hour.value,"18","existing evening fever timestamp displays 18");
+ assert(ui.status.textContent.includes("18:45 (오후)"));
  ui.dateInput.value="2026-11-20";
  ui.dateInput.dispatchEvent(new FakeEvent("change"));
  assert.equal(temp.value,"2026-11-20T18:45","date change retains exact hour/minute");
@@ -237,14 +239,15 @@ function tap(button){button.dispatchEvent(new FakeEvent("click"));}
  picker.enhance(input);
  const ui=input._yuhaTimeControls;
  assert.equal(ui.buttons.pm.button.getAttribute("aria-pressed"),"true");
- assert(ui.status.textContent.includes("오후 09:08"));
+ assert.equal(ui.hour.value,"21","existing sleep time stays 21, never 09");
+ assert(ui.status.textContent.includes("21:08 (오후)"));
  tap(ui.buttons.am.button);
  assert.equal(input.value,"09:08","existing sleep flow still gets HH:mm");
  input.value="07:25";picker.sync(input);
- assert(ui.status.textContent.includes("오전 07:25"));
+ assert(ui.status.textContent.includes("07:25 (오전)"));
  assert(index.includes("window.YuhaTimePicker?.enhance(sleepTimeField)"));
  assert(index.includes("window.YuhaTimePicker?.sync(sleepTimeField)"));
- console.log("PASS time: sleep modal syncs 12h selections to existing time-only input");
+ console.log("PASS time: sleep modal displays 24-hour hours and preserves HH:mm");
 })();
 assert(illness.includes("window.YuhaTimePicker?.enhance(root)"));
 assert(illness.includes("window.YuhaTimePicker?.refresh(root)"));
