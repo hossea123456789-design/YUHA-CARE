@@ -43,6 +43,7 @@ jobs:
           node tests/illness-care.test.js
           node tests/illness-api.test.js
           node tests/sleep-monthly.test.js
+          node tests/sleep-onset-date.test.js
           node tests/sleep-time-link.test.js
           node tests/sleep-context.test.js
           node tests/sleep-context-sync.test.js
