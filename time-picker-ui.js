@@ -1,4 +1,4 @@
-/* YUHA-CARE — accessible 12-hour clock, replacing unstyleable native AM/PM.
+/* YUHA-CARE — 24-hour numeric clock with accessible optional AM/PM shortcuts.
  * Existing field names/values stay unchanged: YYYY-MM-DDTHH:mm or HH:mm.
  * This is an input adapter only; it never writes to cloud or local records.
  */
@@ -18,18 +18,15 @@ function setMinuteStep(value){
  return true;
 }
 const wrapRange=(value,delta,modulus)=>((value+delta)%modulus+modulus)%modulus;
-// The visible hour is 12-hour, but typing 00 or 13–23 intentionally
-// converts an explicit 24-hour entry to the matching AM/PM state.
+// The hour input always displays the stored 24-hour value. AM/PM buttons
+// are optional shortcuts, not an alternate interpretation of the digits.
 function interpretHour(text,period){
  const raw=String(text??"").trim();
  if(!/^\d{1,2}$/.test(raw))return null;
- const number=Number(raw);
- if(number===0)return {hour:12,period:"am",converted:true};
- if(number>=13&&number<=23)
-  return {hour:number-12,period:"pm",converted:true};
- if(number>=1&&number<=12)
-  return {hour:number,period,converted:false};
- return null;
+ const hour=Number(raw);
+ if(hour<0||hour>23)return null;
+ const derived=hour<12?"am":"pm";
+ return {hour,period:derived,converted:derived!==period};
 }
 const two=(text,lo,hi)=>{
  const raw=String(text??"").trim();
@@ -47,14 +44,13 @@ function parseClock(value,withDate){
  const hh=two(withDate?match[2]:match[1],0,23);
  const minute=two(withDate?match[3]:match[2],0,59);
  if(hh===null||minute===null)return null;
- return {date,period:hh<12?"am":"pm",hour:hh%12||12,minute};
+ return {date,period:hh<12?"am":"pm",hour:hh,minute};
 }
 function composeClock(date,period,hour,minute,withDate){
- const hh=two(hour,1,12),mm=two(minute,0,59);
+ const hh=two(hour,0,23),mm=two(minute,0,59);
  if((withDate&&!/^\d{4}-\d{2}-\d{2}$/.test(String(date||"")))||
   !["am","pm"].includes(period)||hh===null||mm===null)return "";
- const h24=hh%12+(period==="pm"?12:0);
- return (withDate?date+"T":"")+PAD(h24)+":"+PAD(mm);
+ return (withDate?date+"T":"")+PAD(hh)+":"+PAD(mm);
 }
 function enhance(scope){
  if(!scope||!root.document)return 0;
@@ -107,7 +103,7 @@ function enhance(scope){
    number.inputMode="numeric";number.maxLength=2;number.autocomplete="off";
    number.setAttribute("inputmode","numeric");
    number.setAttribute("pattern","[0-9]*");
-   number.setAttribute("aria-label",caption+" 직접 입력");
+   number.setAttribute("aria-label",part==="hour"?"시 직접 입력 (00부터 23까지)":caption+" 직접 입력");
    const increment=doc.createElement("button");increment.type="button";
    increment.className="yuha-time-step";increment.textContent="+";
    increment.dataset.timeStep="plus";increment.dataset.yuhaEditable="true";
@@ -126,19 +122,16 @@ function enhance(scope){
     if(part!=="hour")return;
     const entry=interpretHour(number.value,controls.period);
     if(!entry)return;
-    if(entry.converted){
-     controls.period=entry.period;
-     number.value=PAD(entry.hour);
-    }
+    controls.period=entry.period;
+    // Never replace 19 with 07, or pad a first digit before the user
+    // finishes typing two digits. Only change/blur formats the value.
    };
    const move=(direction)=>{
     if(part==="hour"){
-     const parsed=interpretHour(number.value,controls.period);
-     const current=parsed?.hour??9;
-     const period=parsed?.period||controls.period;
-     const hour24=wrapRange(current%12+(period==="pm"?12:0),direction,24);
-     number.value=PAD(hour24%12||12);
-     if(period)controls.period=hour24<12?"am":"pm";
+     const current=two(number.value,0,23)??9;
+     const hour24=wrapRange(current,direction,24);
+     number.value=PAD(hour24);
+     controls.period=hour24<12?"am":"pm";
     }else{
      const current=two(number.value,0,59)??0;
      number.value=PAD(wrapRange(current,direction*getMinuteStep(),60));
@@ -196,7 +189,7 @@ function enhance(scope){
    });
    return number;
   };
-  const hour=makeNumber("hour","시",1,12);
+  const hour=makeNumber("hour","시",0,23);
   const colon=doc.createElement("span");colon.className="yuha-time-colon";colon.textContent=":";
   clock.append(colon);
   const minute=makeNumber("minute","분",0,59);
@@ -233,12 +226,12 @@ function enhance(scope){
     mark.textContent=active?"✓ 선택됨":"선택";
    }
    const saved=read();
-   const valid=two(hour.value,1,12)!==null&&two(minute.value,0,59)!==null;
-   hour.setAttribute("aria-invalid",String(two(hour.value,1,12)===null));
+   const valid=two(hour.value,0,23)!==null&&two(minute.value,0,59)!==null;
+   hour.setAttribute("aria-invalid",String(two(hour.value,0,23)===null));
    minute.setAttribute("aria-invalid",String(two(minute.value,0,59)===null));
-   status.textContent=!valid?"시 01–12 · 분 00–59로 입력해 주세요":
+   status.textContent=!valid?"시 00–23 · 분 00–59로 입력해 주세요":
     saved?"✓ "+(withDate?saved.date+" · ":"")+
-     (saved.period==="am"?"오전":"오후")+" "+PAD(saved.hour)+":"+PAD(saved.minute):
+     PAD(saved.hour)+":"+PAD(saved.minute)+" ("+(saved.period==="am"?"오전":"오후")+")":
     (!controls.period?"오전 또는 오후를 선택해 주세요":
      withDate?"날짜를 지정해 주세요":"시간을 확인해 주세요");
    status.dataset.complete=String(!!saved);
@@ -261,6 +254,10 @@ function enhance(scope){
   for(const [period,{button}] of Object.entries(buttons)){
    button.addEventListener("click",event=>{
     event.preventDefault();event.stopPropagation();
+    const current=two(hour.value,0,23);
+    // Optional half-day shortcut. Always keep the numeric display in
+    // 24-hour notation even when the user taps AM or PM.
+    if(current!==null)hour.value=PAD(current%12+(period==="pm"?12:0));
     controls.period=period;commit();
    });
   }
@@ -275,7 +272,7 @@ function sync(field){
  const parsed=parseClock(field.value,c.withDate);
  c.period=parsed?.period||null;
  if(c.dateInput)c.dateInput.value=parsed?.date||"";
- c.hour.value=PAD(parsed?.hour||9);
+ c.hour.value=PAD(parsed?.hour??9);
  c.minute.value=PAD(parsed?.minute||0);
  for(const [period,{button,status}] of Object.entries(c.buttons)){
   const active=c.period===period;
@@ -285,7 +282,7 @@ function sync(field){
  }
  c.status.textContent=parsed?
   "✓ 선택한 시각: "+(c.withDate?parsed.date+" · ":"")+
-   (parsed.period==="am"?"오전":"오후")+" "+PAD(parsed.hour)+":"+PAD(parsed.minute):
+   PAD(parsed.hour)+":"+PAD(parsed.minute)+" ("+(parsed.period==="am"?"오전":"오후")+")":
   "오전 또는 오후를 선택해 주세요";
  c.hour.setAttribute("aria-invalid","false");
  c.minute.setAttribute("aria-invalid","false");
