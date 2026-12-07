@@ -1438,3 +1438,14 @@ header .header-status-group .app-progress[data-source="mental"][data-state="load
  .tab-panel-head>.history-export-trigger{font-size:10px;padding:6px 7px}
  .tab-utility-bar>button{font-size:10.5px;padding:7px 8px}
 }
+
+/* Sleep scoring evaluates the previous night; show source and tonight separately. */
+.sleep-score-date-note{margin:11px 0 7px;padding:9px 11px;border-radius:9px;
+ background:#f2f6f9;border:1px solid #e3e9ec;color:#526873;font-size:11px;line-height:1.55}
+.sleep-score-date-note strong{color:#2c4a5a;font-weight:800}
+.sleep-tonight-onset{display:flex;flex-direction:column;gap:4px;margin:7px 0 9px;
+ padding:10px 11px;border:1px solid #d6e9df;border-radius:10px;
+ background:#f1faf4;color:#285c46}
+.sleep-tonight-onset strong{font-size:11px;font-weight:850}
+.sleep-tonight-onset span{font-size:13px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.15px}
+.sleep-tonight-onset small{font-size:10px;font-weight:650;color:#5e8172;line-height:1.45}
