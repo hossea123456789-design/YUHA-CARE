@@ -2621,6 +2621,19 @@
       const [h,m] = time.split(":").map(Number);
       return h * 60 + m;
     }
+    // The current evening's onset and next morning's sleep score use the
+    // same calculation; only the reference date differs.
+    function sleepOnsetLatency(bedTime,asleepTime){
+      const bed=sleepMinutes(bedTime),asleep=sleepMinutes(asleepTime);
+      if(bed===null||asleep===null)return null;
+      const overnight=asleep<bed&&bed>=18*60&&asleep<6*60;
+      const elapsed=asleep>=bed?asleep-bed:overnight?asleep+1440-bed:null;
+      return elapsed!==null&&elapsed>=0&&elapsed<=180?elapsed:null;
+    }
+    function sleepDayLabel(dateKey){
+      const [,month,day]=dateKey.split("-");
+      return Number(month)+"/"+Number(day);
+    }
     // Suggest the same time as yesterday before trying a 30-minute fallback.
     // Suggestions are NOT observed sleep data until explicitly confirmed.
     const SLEEP_FOLLOWUP_MINUTES=30;
@@ -2844,8 +2857,7 @@
         today.wakeTime,yesterday.asleepTime,yesterday.bedTime,
         ...SLEEP_META_KEYS.map(k=>today[k])].some(Boolean);
       const asleep=sleepMinutes(yesterday.asleepTime),bed=sleepMinutes(yesterday.bedTime);
-      const rawLatency=asleep!==null&&bed!==null?(asleep-bed+1440)%1440:null;
-      const latency=rawLatency!==null&&rawLatency<=180?rawLatency:null;
+      const latency=sleepOnsetLatency(yesterday.bedTime,yesterday.asleepTime);
       const missing=[];
       if(night===null)missing.push(awakeMinutes!==null&&grossNight!==null&&awakeMinutes>grossNight?
         "밤중 깨어 있던 분이 밤잠 전체보다 큽니다 · 각성 시간을 수정하세요":
@@ -2883,10 +2895,12 @@
 
       if(latency!==null){
         const over=Math.max(0,latency-30);
-        add("latency","입실 후 잠들기",12,Math.min(12,Math.ceil(over/15)*2),
-          latency+"분","30분 이내 감점 없음 (앱 참고 구간)",
-          over===0?"입실→잠듦 간격 30분 이내":
-          "30분을 "+over+"분 초과 · 15분당 2점 감점");
+        add("latency","입실 후 잠들기 · "+sleepDayLabel(shiftSleepDate(dateKey,-1))+" 밤",12,
+          Math.min(12,Math.ceil(over/15)*2),
+          yesterday.bedTime+" → "+yesterday.asleepTime+" · "+latency+"분",
+          "전날 밤 기준 · 30분 이내 감점 없음 (앱 참고 구간)",
+          over===0?"전날 밤 입실→잠듦 간격 30분 이내":
+          "전날 밤 입실→잠듦 30분을 "+over+"분 초과 · 15분당 2점 감점");
       }
 
       // 하루의 수면 시작/기상 시간을 최근 7일의 개인별 중앙값과 비교합니다.
@@ -3014,7 +3028,8 @@
         item('낮잠 평균',fmt(report.averageNap),report.napSamples+'일 기준')+
         item('평균 잠든 시각',report.asleepClock.clock,report.asleepClock.count+'일 기준')+
         item('평균 기상 시각',report.wakeClock.clock,report.wakeClock.count+'일 기준')+
-        item('입실→잠듦 평균',report.latencyAverage===null?'기록 없음':report.latencyAverage+'분',report.latencySamples+'일 기준')+
+        item('입실→잠듦 평균',report.latencyAverage===null?'기록 없음':report.latencyAverage+'분',
+          report.latencySamples+'일 · 평가일 전날 밤 기준')+
         item('밤중 각성 평균',report.wakingCountAverage===null?'미기록':report.wakingCountAverage+'회',report.wakingCountSamples+'일 기준')+
         item('각성 지속 평균',report.awakeMinutesAverage===null?'미기록':report.awakeMinutesAverage+'분',report.awakeMinutesSamples+'일 기준')+
         '</div>';
@@ -3414,6 +3429,19 @@
       const dayName=DAY_NAMES[new Date(y,m-1,day).getDay()];
       const yesterday=getSleepRecord(shiftSleepDate(displayed,-1));
       const today=getSleepRecord(displayed);
+      const yesterdayDate=shiftSleepDate(displayed,-1);
+      const tonightLatency=sleepOnsetLatency(today.bedTime,today.asleepTime);
+      const nextDate=shiftSleepDate(displayed,1);
+      const scoreDateExplanation='<p class="sleep-score-date-note">수면 점수 '+escapeHtml(sleepDayLabel(displayed))+
+        '은 <strong>'+escapeHtml(sleepDayLabel(yesterdayDate))+' 밤</strong> 잠든 뒤 '+escapeHtml(sleepDayLabel(displayed))+
+        ' 아침에 깨어난 밤잠과 이날 낮잠을 평가합니다.</p>';
+      const tonightExplanation=today.bedTime&&today.asleepTime?
+        '<div class="sleep-tonight-onset"><strong>'+escapeHtml(sleepDayLabel(displayed))+
+        ' 오늘 밤 입실→잠듦</strong><span>'+
+        escapeHtml(today.bedTime)+' → '+escapeHtml(today.asleepTime)+
+        (tonightLatency===null?' · 시각 확인 필요':' · '+tonightLatency+'분')+
+        '</span><small>이 밤의 입면 시간은 '+escapeHtml(sleepDayLabel(nextDate))+
+        ' 수면 점수에서 반영됩니다.</small></div>':'';
       const recordedAsleep=sleepMinutes(yesterday.asleepTime);
       const maybeAm=recordedAsleep!==null&&recordedAsleep>=240&&recordedAsleep<720&&today.wakeTime&&nightDuration(displayed)===null;
       // 절대 입실/입면 시각은 점수에 중복 감점하지 않습니다.
@@ -3484,7 +3512,7 @@
           ' · 평가 반영률 '+q.coverage+'% · 기록 기반 생활 리듬 참고 점수')+'</div></div>'+
         '<div class="sleep-detail-grade quality-'+q.level+'"><strong>'+(q.score===null?'—':q.score)+
         '</strong><small>/100</small></div></div>'+
-        metrics+observationText+
+        scoreDateExplanation+tonightExplanation+metrics+observationText+
         '<details class="sleep-score-details" '+(sleepDetailExpanded?"open":"")+'>'+
           '<summary>점수 계산 근거 <span>자세히 보기</span></summary>'+nightTimingText+calculation+
         (maybeAm?'<p class="sleep-day-warning">전날 취침 시각이 오전으로 입력되어 있습니다. 저녁 취침이었다면 다시 확인해 주세요.</p>':'')+
