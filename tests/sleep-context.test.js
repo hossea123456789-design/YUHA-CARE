@@ -5,9 +5,11 @@ const gs=fs.readFileSync("apps-script/Code.gs","utf8");
 const summary=fs.readFileSync("sleep-monthly.js","utf8");
 const nightFrom=html.indexOf("    function nightDurationGross(dateKey) {");
 const nightTo=html.indexOf("    function formatDuration(minutes) {",nightFrom);
+const onsetFrom=html.indexOf("    function sleepOnsetLatency(bedTime,asleepTime){");
+const onsetTo=html.indexOf("    // Suggest the same time as yesterday",onsetFrom);
 const qualityFrom=html.indexOf("    function getSleepQuality(dateKey) {");
 const qualityTo=html.indexOf("    function conciseDuration(minutes) {",qualityFrom);
-assert(nightFrom>=0&&nightTo>nightFrom&&qualityFrom>=0&&qualityTo>qualityFrom);
+assert(nightFrom>=0&&nightTo>nightFrom&&qualityFrom>=0&&qualityTo>qualityFrom&&onsetFrom>=0&&onsetTo>onsetFrom);
 function make(){
  const rows=Object.create(null),toIso=d=>d.toISOString().slice(0,10);
  const shiftSleepDate=(day,offset)=>toIso(new Date(Date.parse(day+"T12:00:00Z")+offset*86400000));
@@ -24,7 +26,7 @@ function make(){
  const c={getSleepRecord,shiftSleepDate,sleepMinutes,napIntervals,formatDuration,
   sleepRecommendation:()=>({months:20,min:660,max:840,label:"1~2세 권고 11~14시간"}),
   SLEEP_META_KEYS:["nightAwakeMinutes","nightWakings","napSource","onsetState","specialFlags","morningCondition"]};
- vm.runInNewContext(html.slice(nightFrom,nightTo)+html.slice(qualityFrom,qualityTo)+
+ vm.runInNewContext(html.slice(nightFrom,nightTo)+html.slice(onsetFrom,onsetTo)+html.slice(qualityFrom,qualityTo)+
   "globalThis.__sleep={nightDuration,nightDurationGross,sleepObservedAwake,getSleepQuality,sleepSpecialDay};",c);
  return {rows,shiftSleepDate,...c.__sleep};
 }
